@@ -18,8 +18,8 @@ and the previous copy stays in use. Fix `OLD` in `rebuild` and run `./rebuild`.
 ## Install
 
 ```
-git clone https://github.com/praxis-dev/omarchy-all-workspaces ~/.local/share/omarchy-all-workspaces
-cd ~/.local/share/omarchy-all-workspaces
+git clone https://github.com/praxis-dev/taomarchy-all-workspaces ~/.local/share/taomarchy-all-workspaces
+cd ~/.local/share/taomarchy-all-workspaces
 ./install.sh
 ```
 
