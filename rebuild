@@ -1,0 +1,44 @@
+#!/bin/bash
+# Rebuilds the copy of Omarchy's workspaces widget that always lists all ten
+# workspaces, from the packaged widget, so the copy follows every Omarchy
+# update. Run by the post-update hook; safe to run by hand at any time.
+set -euo pipefail
+
+SRC="${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/bar/widgets"
+DEST="$HOME/.config/omarchy/plugins"
+ID="${USER:-$(id -un)}.workspaces"
+
+# The packaged widget always lists the first five and adds the rest only while
+# they exist. This is the one line that says so.
+OLD='    var ids = [base + 1, base + 2, base + 3, base + 4, base + 5]'
+NEW='    var ids = []
+    for (var slot = 1; slot <= root.slots; slot++) ids.push(base + slot)'
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+fail() {
+  local msg="Omarchy changed the workspaces widget. The old copy is still in use; the rebuild script needs an update."
+  echo "all-workspaces: $1" >&2
+  omarchy-notification-send "All workspaces: rebuild failed" "$msg" 2>/dev/null || notify-send "All workspaces: rebuild failed" "$msg" || true
+  exit 1
+}
+
+[[ $(grep -cxF -- "$OLD" "$SRC/Workspaces.qml") == 1 ]] || fail "the line to replace was not found exactly once"
+
+OLD="$OLD" NEW="$NEW" python3 - "$SRC/Workspaces.qml" "$stage/Workspaces.qml" <<'PY'
+import os, pathlib, sys
+s = pathlib.Path(sys.argv[1]).read_text()
+pathlib.Path(sys.argv[2]).write_text(s.replace(os.environ["OLD"], os.environ["NEW"]))
+PY
+
+jq --arg id "$ID" '
+  .id = $id | .name = "My " + .name | .barWidget.displayName = .name |
+  .omarchy = ((.omarchy // {}) + {clonedFrom: "omarchy.workspaces"}) | del(.omarchy.clonePaths)
+' "$SRC/Workspaces.manifest.json" >"$stage/manifest.json"
+
+mkdir -p "$DEST/$ID"
+if [[ -n $(rsync -rc --delete --itemize-changes "$stage/" "$DEST/$ID/") ]]; then
+  echo "rebuilt $ID"
+  omarchy-shell -q shell rescanPlugins || true
+fi
